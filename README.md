@@ -2,7 +2,6 @@
 
 Estimate the **volume, weight and calories** of Indian dishes from a **single photo**, with no depth camera, scale or special hardware.
 
-Built as a B.Tech project at **SRM University-AP** (Dec 2025) under **Dr. Ravi Kant Kumar**.
 
 ![Python](https://img.shields.io/badge/python-3.10+-blue)
 ![TensorFlow](https://img.shields.io/badge/TensorFlow-InceptionV3-orange)
