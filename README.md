@@ -1,211 +1,136 @@
 # 🍛 Food Volume Estimation Using Instance Segmentation
 
-Estimate the **volume, weight and calories** of Indian dishes from a **single photo**, with no depth camera, scale or special hardware.
+Estimate the **volume, weight and calories** of Indian dishes from a **single photo**, with no depth camera or special hardware.
 
+B.Tech project at **SRM University-AP** (Dec 2025), supervised by **Dr. Ravi Kant Kumar**.
 
-![Python](https://img.shields.io/badge/python-3.10+-blue)
+![Python](https://img.shields.io/badge/python-3.x-blue)
 ![TensorFlow](https://img.shields.io/badge/TensorFlow-InceptionV3-orange)
 ![PyTorch](https://img.shields.io/badge/PyTorch-MobileSAM%20%7C%20MiDaS-red)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
----
-
-## Table of contents
-- [Overview](#overview)
-- [How it works](#how-it-works)
-- [Results](#results)
-- [Repository structure](#repository-structure)
-- [Installation](#installation)
-- [Dataset](#dataset)
-- [Usage](#usage)
-- [Method details](#method-details)
-- [Limitations](#limitations)
-- [Future work](#future-work)
-- [Authors](#authors)
-- [Acknowledgements](#acknowledgements)
-- [License](#license)
-
 ## Overview
 
-Tracking portion size is the hardest part of dietary logging. Weighing scales are inconvenient and self-reported portions are unreliable. This project turns one RGB image into a nutrition estimate by combining deep learning with simple, interpretable geometry.
+Portion size is the hardest part of dietary logging. This project turns one RGB image into a nutrition estimate by combining deep learning with simple, interpretable geometry:
 
-**Key ideas**
-- **Classification as a shape prior:** the predicted dish selects a geometric model (disc, cylinder, dome or cone) plus its typical height, density and energy density.
-- **Zero-shot segmentation:** Mobile-SAM isolates the food with no annotation or training.
-- **Monocular depth:** MiDaS provides relative height cues.
-- **Scale calibration:** Hough-based plate detection converts pixels to centimetres, with per-dish size priors as a fallback.
-- **Modular design:** each stage can be swapped or upgraded independently.
-
-## How it works
+- **InceptionV3** classifies the dish (20 Indian food classes) and the label selects a **shape prior** (disc, cylinder, dome, cone).
+- **Mobile-SAM** segments the food zero-shot, then depth-guided and morphological cleanup refines the mask.
+- **MiDaS** provides relative monocular depth.
+- **Hough plate detection** converts pixels to cm, with per-dish size priors as fallback.
+- **Density and energy tables** convert volume to weight and calories.
 
 ```
-Input RGB image
-   │
-   ├─► InceptionV3 classifier (20 Indian food classes) ──► label + confidence
-   ├─► Mobile-SAM segmentation + depth-guided cleanup ───► food mask
-   ├─► MiDaS (DPT-Hybrid) monocular depth ───────────────► relative height map
-   ├─► Scale calibration (plate Hough circle / size priors) ► pixels → cm
-   ├─► Pseudo-3D reconstruction (disc / cylinder / dome / cone) ► volume (cm³)
-   ├─► Density table ─────────────────────────────────────► weight (g)
-   └─► Energy table ──────────────────────────────────────► calories (kcal)
+Image → Classifier → Mobile-SAM mask → MiDaS depth → Scale calibration
+      → Pseudo-3D shape → Volume → Weight (×density) → Calories (×kcal/g)
 ```
 
-`weight = density × volume`  ·  `calories = kcal_per_gram × weight`
-
-<!-- Add figures: -->
 <!-- ![Architecture](assets/architecture.png) -->
-<!-- ![Sample output](assets/sample_output.png) -->
 
 ## Results
 
-Validated on **5 real dishes** photographed under controlled conditions and weighed on a digital kitchen scale:
+Validated on 5 real dishes weighed on a digital kitchen scale:
 
-| Food | Actual (g) | Predicted (g) | Abs. error (g) | Error |
-|---|---:|---:|---:|---:|
-| Chapati | 39.00 | 42.90 | 3.90 | 10.00% |
-| Idli | 48.00 | 43.26 | 4.74 | 9.88% |
-| Pizza slice | 190.00 | 199.44 | 9.44 | 4.97% |
-| Burger | 242.00 | 246.95 | 4.95 | 2.05% |
-| Masala dosa | 108.00 | 102.61 | 5.39 | 4.99% |
+| Food | Actual (g) | Predicted (g) | Error |
+|---|---:|---:|---:|
+| Chapati | 39.00 | 42.90 | 10.00% |
+| Idli | 48.00 | 43.26 | 9.88% |
+| Pizza slice | 190.00 | 199.44 | 4.97% |
+| Burger | 242.00 | 246.95 | 2.05% |
+| Masala dosa | 108.00 | 102.61 | 4.99% |
 
-**Mean error ≈ 6.4%.** Well-defined volumes (burger, pizza) work best. Very thin items like chapati are overestimated because thickness is hard to recover from monocular depth.
+**Mean error ≈ 6.4%.** Classifier accuracy: **TODO: your final test accuracy**.
 
-**Classifier accuracy:** TODO: add your final test accuracy here.
+> The test set is small (5 samples, fixed camera height and angle). Treat this as a proof of concept.
 
-> ⚠️ The validation set is small (5 samples, fixed camera height and angle). Treat these numbers as a proof of concept, not a general accuracy claim.
+<!-- ![Sample output](assets/sample_outputs/idli.png) -->
 
 ## Repository structure
 
 ```
-.
-├── notebooks/          # original experiments
-│   ├── classification_Model.ipynb
-│   ├── segmentation.ipynb
-│   └── final5.ipynb    # end-to-end pipeline
-├── src/fve/            # reusable package
-│   ├── config.py       # heights, densities, kcal/g, shape priors
-│   ├── classifier.py
-│   ├── segmentation.py
-│   ├── depth.py
-│   ├── calibration.py
-│   ├── geometry.py
-│   ├── nutrition.py
-│   └── pipeline.py
-├── scripts/
-│   ├── train_classifier.py
-│   └── run_inference.py
-├── data/               # dataset (not tracked)
-├── models/             # weights (not tracked)
-├── assets/             # figures
-├── docs/Project_Report.pdf
-└── tests/
+notebooks/
+  01_classification.ipynb                 # InceptionV3 transfer learning
+  02_segmentation.ipynb                   # Mobile-SAM mask extraction and refinement
+  03_volume_estimation_pipeline.ipynb     # end-to-end: depth, calibration, 3D, volume, weight, calories
+  archive/                                # earlier experiments (final1-4, SegNeXt, demo, dataset conversion)
+scripts/                                  # standalone scripts (TODO: describe test.py and uecfood_volume_estimator.py)
+sample_images/                            # a few images to try the pipeline
+assets/                                   # figures
+models/README.md                          # weight download links
+data/README.md                            # dataset instructions
 ```
 
-## Installation
+## Setup
 
 ```bash
 git clone https://github.com/<your-username>/food-volume-estimation.git
 cd food-volume-estimation
-python -m venv .venv
-source .venv/bin/activate        # Windows: .venv\Scripts\activate
+python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 pip install git+https://github.com/ChaoningZhang/MobileSAM.git
+jupyter notebook
 ```
 
-**Model weights** (see `models/README.md`):
-- `models/inceptionv3_food.keras`: trained classifier. Download link: `<add link>`
-- `models/mobile_sam.pt`: official Mobile-SAM checkpoint
-- MiDaS downloads automatically through `torch.hub` on first run
+1. Download the weights listed in [`models/README.md`](models/README.md) into `models/`.
+2. (Only for training) download the dataset as described in [`data/README.md`](data/README.md).
 
-A GPU or Apple Silicon is optional. CPU works but is slower for SAM and MiDaS.
+Tested on macOS (Apple Silicon, M2) with Python <version>. CPU works; a GPU or Apple Silicon speeds up SAM and MiDaS.
+
+## How to run
+
+| Goal | Notebook |
+|---|---|
+| Train / evaluate the classifier | `notebooks/01_classification.ipynb` |
+| See segmentation and mask refinement | `notebooks/02_segmentation.ipynb` |
+| Estimate volume, weight and calories for an image | `notebooks/03_volume_estimation_pipeline.ipynb` (set the image path in the first cells; try `sample_images/`) |
+
+Example output:
+
+```
+Food: idli
+Confidence: 0.8525
+Volume (cm³): 67.2100
+Weight (g): 43.2583
+Calories (kcal): 74.6425
+```
 
 ## Dataset
 
-Uses the **Indian Food Images** dataset from Kaggle (20 classes). Arrange it as:
+Indian Food Images dataset (Kaggle, 20 classes), cleaned (corrupt, empty and off-class images removed) and resized to 299×299, split as `data/train/<class>/` and `data/test/<class>/`. Classes: burger, butter_naan, chai, chapati, chole_bhature, dal_makhani, dhokla, fried_rice, idli, jalebi, kaathi_rolls, kadai_paneer, kulfi, masala_dosa, momos, paani_puri, pakode, pav_bhaji, pizza, samosa.
 
-```
-data/
-├── train/<class_name>/*.jpg
-└── test/<class_name>/*.jpg
-```
+## Method summary
 
-Classes: burger, butter_naan, chai, chapati, chole_bhature, dal_makhani, dhokla, fried_rice, idli, jalebi, kaathi_rolls, kadai_paneer, kulfi, masala_dosa, momos, paani_puri, pakode, pav_bhaji, pizza, samosa.
-
-Cleaning applied: removal of corrupt, empty and off-class images (ads, packaged food, multi-dish photos), resizing to 299×299.
-
-## Usage
-
-**Train the classifier** (frozen backbone, then selective fine-tuning):
-```bash
-python scripts/train_classifier.py --data_dir data --epochs_head 15 --epochs_finetune 25
-```
-
-**Run on an image:**
-```bash
-python scripts/run_inference.py --image path/to/food.jpg --visualize
-```
-
-Sample output:
-```
-==========================
-Food: idli
-Confidence: 0.8525
-Volume (cm3): 67.2100
-Weight (g): 43.2583
-Calories (kcal): 74.6425
-==========================
-```
-
-**Notebooks:** open `notebooks/final5.ipynb` for the full step-by-step pipeline with visualisations.
-
-## Method details
-
-**Classification.** InceptionV3 (ImageNet pretrained) with transfer learning: first train the head with a frozen backbone, then unfreeze the top blocks at a lower learning rate. Regularisation: dropout, L2 weight decay and augmentation. Callbacks: EarlyStopping, ReduceLROnPlateau, ModelCheckpoint.
-
-**Segmentation.** Mobile-SAM automatic mask generation, with the best candidate selected and then refined by depth-guided correction and morphological opening/closing.
-
-**Depth and scale.** MiDaS gives relative depth only. Absolute scale comes from a detected plate (assumed ~27 cm) or from known dish sizes (idli ≈ 6.75 cm, chapati ≈ 17 cm, masala dosa ≈ 31 cm).
-
-**Geometry.** Per-dish shape priors:
-
-| Shape | Dishes | Volume |
-|---|---|---|
-| Disc / cylinder | chapati, pizza, naan, … | πr²h |
-| Dome | idli, burger, momos | spherical cap |
-| Cone | masala dosa, samosa, kulfi | ⅓πr²h |
-
-Heights, densities and kcal/g values are in `src/fve/config.py` and were derived from food-composition literature (FAO/WHO, ICMR-NIN Indian Food Composition Tables) and adjusted using real measurements.
+| Stage | Method |
+|---|---|
+| Classification | InceptionV3 (ImageNet), frozen-backbone training then selective fine-tuning; dropout, L2, augmentation; EarlyStopping / ReduceLROnPlateau / ModelCheckpoint |
+| Segmentation | Mobile-SAM automatic masks, depth-guided correction, morphological open/close |
+| Depth | MiDaS DPT-Hybrid (relative depth), normalised and smoothed |
+| Scale | Hough circle plate detection (~27 cm plate), fallback dish-size priors |
+| Geometry | Disc/cylinder πr²h, dome (spherical cap), cone ⅓πr²h |
+| Nutrition | weight = density × volume; calories = kcal/g × weight (tables from FAO/WHO and ICMR-NIN, tuned on real samples) |
 
 ## Limitations
 
-- Monocular depth is relative, so absolute scale depends on plate detection or size priors.
+- Monocular depth is relative, so scale depends on plate detection or size priors.
 - Lookup tables were tuned on a handful of real samples.
-- Accuracy depends on camera angle and height (top-down shots work best).
-- Single, isolated dishes only. Mixed plates and multi-food scenes are unsupported.
-- Segmentation can leak onto the plate or miss regions under shadows and glossy surfaces.
+- Sensitive to camera angle and height (top-down works best).
+- Single isolated dishes only; mixed plates are unsupported.
+- Thin items like chapati are overestimated.
 
 ## Future work
 
-- Multi-food detection and mixed meals
-- Multi-view or LiDAR-assisted depth, and a ground-truth 3D dataset
-- Automatic plate and utensil calibration
-- Fine-tuning Mobile-SAM on Indian cuisine
-- On-device deployment (CoreML, TensorRT) and a mobile app
+Multi-food and mixed meals, multi-view or LiDAR depth, automatic plate/utensil calibration, Mobile-SAM fine-tuning on Indian cuisine, and on-device deployment (CoreML / TensorRT).
 
 ## Authors
 
 - **Sreemayi Billa**: <GitHub link>
 - **Chiratanagalla Venkata Joshith**: <GitHub link>
 
-Supervised by **Dr. Ravi Kant Kumar**, Department of CSE, SRM University-AP.
+Supervisor: Dr. Ravi Kant Kumar, Dept. of CSE, SRM University-AP.
 
 ## Acknowledgements
 
-- [InceptionV3](https://arxiv.org/abs/1512.00567), Szegedy et al.
-- [Mobile-SAM](https://github.com/ChaoningZhang/MobileSAM)
-- [MiDaS](https://github.com/isl-org/MiDaS), Ranftl et al.
-- Indian Food Images dataset, Sourav Banerjee (Kaggle)
+InceptionV3 (Szegedy et al.), [Mobile-SAM](https://github.com/ChaoningZhang/MobileSAM), [MiDaS](https://github.com/isl-org/MiDaS), and the Indian Food Images dataset by Sourav Banerjee (Kaggle).
 
 ## License
 
-MIT. See [LICENSE](LICENSE). The dataset and third-party model weights keep their own licenses.
+MIT, see [LICENSE](LICENSE). The dataset and third-party weights keep their own licenses.
